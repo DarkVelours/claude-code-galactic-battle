@@ -21,8 +21,6 @@ const BLASTER = 'sounds/blaster.wav'
 const USER_DIR = '.claude/galactic-battle'
 // One blast every 2.5 s at most: a busy fight would otherwise be a machine gun.
 const SOUND_GAP_MS = 2500
-// How often the context and quota are read while a turn runs.
-const TICK_MS = 800
 
 const FILE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 
@@ -254,10 +252,14 @@ export const register: Register = (on, options) => {
     if ((await $.store.get(SOUND_KEY)) === false) await update($, isSoundOn, () => false)
     if ((await $.store.get(MUSIC_KEY)) === true) await update($, isMusicOn, () => true)
 
-    // Cheap when idle: it only reads the usage while a turn runs.
-    $.clock.every(TICK_MS, () => {
-      refresh($).catch(() => undefined)
-    })
+    return next(e)
+  })
+
+  // The gauges are pushed, not polled: no timer, so nothing is dispatched while
+  // idle. Measured mid-turn, the context moves with each model response; this
+  // event folds bursts (it misses some), the tool.call hook below catches the rest.
+  on('session.measure', async ($, e, next) => {
+    await refresh($).catch(() => undefined)
 
     return next(e)
   })
@@ -427,7 +429,7 @@ export const register: Register = (on, options) => {
         if (FILE_TOOLS.includes(e.tool) && path !== '') live.files.add(path)
       }
 
-      // Reads the gauges too, so they move with the work and not only on the timer.
+      // Reads the gauges too, so they move with each step of the work.
       await refresh($).catch(() => undefined)
     }
   })

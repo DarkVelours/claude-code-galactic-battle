@@ -47,6 +47,7 @@ const host = (on: On, files: string[] = [], env: Record<string, string> = {}) =>
   on('session.usage', () => ({ value: usage as never }))
   on('turn.start', ($, e) => ({ turnId: e.turnId }) as never)
   on('turn.complete', () => ({ text: 'done' }) as never)
+  on('session.measure', (_$, e) => ({ changed: e.changed }) as never)
 
   return runs
 }
@@ -249,6 +250,29 @@ test('the saber shows the context and the quota, and what this turn cost', async
 
   expect(await ui.find({ in: 'battle', text: /ctx 72%/ })).toBeDefined()
   expect(await ui.find({ in: 'battle', text: /5h 15% \(\+3\)/ })).toBeDefined()
+  usage.context.percent = 38
+  await ui.unmount()
+})
+
+test('the gauges follow session.measure, and nothing polls the usage', async ($, on) => {
+  host(on)
+  tools(on)
+  engineSpinner(on)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' } as never)
+  await startTurn($)
+  await ui.advance(70)
+
+  expect(await ui.find({ in: 'battle', text: /ctx 38%/ })).toBeDefined()
+
+  // The engine moved, but nobody told the mod: with no timer, the saber stays put.
+  usage.context.percent = 72
+  await ui.advance(3000)
+  expect(await ui.find({ in: 'battle', text: /ctx 38%/ })).toBeDefined()
+
+  // The push is what moves it.
+  await $.session.measure({ context: usage.context, rateLimits: usage.rateLimits, changed: ['context'] } as never)
+  await ui.advance(70)
+  expect(await ui.find({ in: 'battle', text: /ctx 72%/ })).toBeDefined()
   usage.context.percent = 38
   await ui.unmount()
 })
