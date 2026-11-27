@@ -461,7 +461,8 @@ export const register: Register = (on, options) => {
   // The spinner keeps its own line, with themed words; the battle itself is
   // drawn in the band just above the prompt (below).
   on('ui.render', { component: 'Spinner' }, async ($, e, next) => {
-    if (e.surface !== 'terminal' || !(await read($, isOn))) {
+    // The terminal and the desktop app draw the battle; vscode and mobile have no Client.
+    if ((e.surface !== 'terminal' && e.surface !== 'desktop') || !(await read($, isOn))) {
       return next(e)
     }
 
@@ -478,13 +479,17 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const below = await next(e)
 
-    if (e.surface !== 'terminal' || e.props.hasSurvey || !(await read($, isOn))) return below
+    if ((e.surface !== 'terminal' && e.surface !== 'desktop') || e.props.hasSurvey || !(await read($, isOn))) {
+      return below
+    }
     if (!live.isTurn && !e.props.isWorking) return below
 
     await resolveLanguage($, options.language)
     const locale = t()
     const now = await $.clock.now()
-    const columns = Math.min(Math.max(e.props.bodyColumns - 2, 30), 160)
+    // Desktop reports columns for a wider font than the battle's narrow glyphs: widen the grid.
+    // bodyColumns did not drive the width there (1.8x moved it by 8%), so the desktop gets a fixed width.
+    const columns = e.surface === 'desktop' ? 110 : Math.min(Math.max(e.props.bodyColumns - 2, 30), 160)
     const battleText = {
       quotes: locale.quotes,
       modes: locale.modes,
@@ -513,7 +518,7 @@ export const register: Register = (on, options) => {
       quotaDelta,
     }
     const { Box, Client } = $.ui.resolve(e)
-    const battle = <Client key="battle" module="./battle.tsx" props={{ columns, mode: live.mode, text: battleText, intel }} />
+    const battle = <Client key="battle" module="./battle.tsx" props={{ columns, mode: live.mode, text: battleText, intel, safeGlyphs: e.surface === 'desktop' }} />
 
     return below ? (
       <Box flexDirection="column">

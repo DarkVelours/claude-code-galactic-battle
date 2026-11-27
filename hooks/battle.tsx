@@ -13,7 +13,10 @@ import type { BattleText, Intel, Mode, Plural } from '../types'
 // lightsaber shows the context window (left blade) and the 5-hour quota
 // (right blade). Texts and numbers come in through props.
 
-type Props = { columns: number; mode: string; text: BattleText; intel: Intel }
+type Props = { columns: number; mode: string; text: BattleText; intel: Intel; safeGlyphs?: boolean }
+
+// Desktop fonts are not monospace for block glyphs (█ ▄ ▀ ▐ ▌): they shatter. Set per render from props.
+let safeGlyphs = false
 
 type Side = 'rebel' | 'empire'
 type Strike = 'ok' | 'err'
@@ -405,19 +408,23 @@ const draw = (b: Battle, width: number): Cell[][] => {
   }
 
   // A desert planet and its twin suns, fixed on the right.
+  const planet = safeGlyphs ? [] : PLANET
+  const station = safeGlyphs ? [] : DEATH_STAR
   const px = width - PLANET[0]!.length - 3
-  PLANET.forEach((line, dy) => {
+  planet.forEach((line, dy) => {
     for (let i = 0; i < line.length; i++) {
       put(px + i, 2 + dy, line[i] ?? ' ', i < 3 ? C.planet : C.planetDark)
     }
   })
-  put(px - 6, 0, '●', C.sun1)
-  put(px - 3, 1, '●', C.sun2)
+  if (!safeGlyphs) {
+    put(px - 6, 0, '●', C.sun1)
+    put(px - 3, 1, '●', C.sun2)
+  }
 
   // The battle station drifts slowly right to left behind the fight.
   const span = width + DEATH_STAR[0]!.length + 10
   const dx = width - ((b.t / 10) % span)
-  DEATH_STAR.forEach((line, dy) => {
+  station.forEach((line, dy) => {
     for (let i = 0; i < line.length; i++) {
       put(dx + i, dy, line[i] ?? ' ', line[i] === 'o' ? C.deathStarDark : C.deathStar)
     }
@@ -459,7 +466,22 @@ const draw = (b: Battle, width: number): Cell[][] => {
     }
   }
 
-  return grid
+  return safeGlyphs ? compactRows(grid, width) : grid
+}
+
+// Desktop: the five rows fold into two (even and odd), so ships and lasers stay but the field is short.
+const compactRows = (grid: Cell[][], width: number): Cell[][] => {
+  const isStar = (c: Cell) => c.ch === ' ' || c.ch === '·' || c.ch === '.' || c.ch === '+'
+  const out: Cell[][] = [[], []]
+
+  for (let x = 0; x < width; x++) {
+    for (const lane of [0, 1]) {
+      const cells = grid.filter((_, y) => y % 2 === lane).map(r => r[x]!)
+      out[lane]!.push(cells.find(c => !isStar(c)) ?? cells[0]!)
+    }
+  }
+
+  return out
 }
 
 // One Text per run of a colour keeps the tree small.
@@ -504,9 +526,9 @@ const saber = (width: number, intel: Intel, t: number, text: BattleText): Cell[]
     { ch: ` ${labelL}`, color: C.hudDim },
     { ch: '·'.repeat(length - left), color: BLADE[levelL][2] },
     { ch: '━'.repeat(left), color: bladeColor(levelL, t) },
-    { ch: '▐', color: C.hilt },
-    { ch: '█', color: C.hiltDark },
-    { ch: '▌', color: C.hilt },
+    { ch: safeGlyphs ? '[' : '▐', color: C.hilt },
+    { ch: safeGlyphs ? '#' : '█', color: C.hiltDark },
+    { ch: safeGlyphs ? ']' : '▌', color: C.hilt },
     { ch: '━'.repeat(right), color: bladeColor(levelR, t + 3) },
     { ch: '·'.repeat(length - right), color: BLADE[levelR][2] },
     { ch: labelR, color: C.hudDim },
@@ -517,6 +539,7 @@ const Battle: ClientModule<Props, Battle> = (props, surface) => {
   const { Box, Text } = surface.elements
   const width = Math.max(30, props.columns)
   const { text, intel } = props
+  safeGlyphs = props.safeGlyphs === true
 
   if (surface.state === undefined) {
     surface.every(FRAME_MS, () => {
@@ -533,7 +556,7 @@ const Battle: ClientModule<Props, Battle> = (props, surface) => {
     })
     surface.setState(initial(width, intel))
 
-    return <Box height={ROWS + 2} />
+    return <Box height={safeGlyphs ? 4 : ROWS + 2} />
   }
 
   const b = surface.state
@@ -567,7 +590,7 @@ const Battle: ClientModule<Props, Battle> = (props, surface) => {
       {grid.map((row, y) => (
         <Box key={`r${y}`} flexDirection="row">
           {runs(row).map((run, i) => (
-            <Text key={`c${i}`} color={run.color} backgroundColor={SPACE}>
+            <Text key={`c${i}`} color={run.color} {...(safeGlyphs ? {} : { backgroundColor: SPACE })}>
               {run.ch}
             </Text>
           ))}

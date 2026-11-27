@@ -110,13 +110,25 @@ test('French texts when the language option says fr', { options: { language: 'fr
   await ui.unmount()
 })
 
-test('the desktop draws no battle', async ($, on) => {
+test('the desktop app draws the battle', async ($, on) => {
   host(on)
   engineSpinner(on)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
 
-  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  expect(await ui.find({ type: 'Client' })).toBeDefined()
   await ui.unmount()
+})
+
+test('vscode and mobile draw no battle (no Client there)', async ($, on) => {
+  host(on)
+  engineSpinner(on)
+
+  for (const surface of ['vscode', 'mobile']) {
+    const ui = await $.ui.mount({ ...BAND, surface } as never)
+
+    expect(await ui.find({ type: 'Client' })).toBeUndefined()
+    await ui.unmount()
+  }
 })
 
 test('explosions fire one blaster per 2.5 s through a shell player', async ($, on) => {
