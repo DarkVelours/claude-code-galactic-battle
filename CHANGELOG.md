@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Claude desktop app.** The battle is now drawn there too. The desktop font does not keep block glyphs (`█ ▄ ▀ ▐ ▌`) aligned, so it gets a compact layout: two rows of ships and lasers, no planet, no station, no background. The terminal keeps the full battle. VS Code and mobile still show the normal spinner.
+
 ## 1.1.1 — 2026-11-03
 
 - No more 800 ms timer. The context and quota gauges are read on `session.measure` (pushed by the engine) and after each tool call, so nothing is dispatched while the session is idle. Measured on Claude Code 2.1.316: the context moves with each model response, and `session.measure` alone folds some bursts, which the per-tool read catches.
